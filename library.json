@@ -1,0 +1,12 @@
+{
+    "$schema": "https://raw.githubusercontent.com/platformio/platformio-core/develop/platformio/assets/schema/library.json",
+
+    "name": "chutil",
+    "version": "1.0.0",
+    "build": {
+        "srcFilter": [
+            "+<*>",
+            "-<src/main.c>"
+        ]
+    }
+}
