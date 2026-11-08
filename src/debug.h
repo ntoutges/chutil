@@ -5,6 +5,8 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+#include "circ.h"
+
 /**
  * @author Nicholas T.
  * @brief Provide poll-based abstraction atop raw ch32fun polled debug inputs

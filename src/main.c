@@ -2,8 +2,8 @@
 #include <stdio.h>
 
 #define MILLIS_TEST 0
-#define DEBUG_TEST_1 0
-#define DEBUG_TEST_2 0
+#define DEBUG_TEST_1 1
+#define DEBUG_TEST_2 1
 #define DEBUG_TEST_3 1
 
 int main() {
