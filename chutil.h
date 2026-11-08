@@ -5,5 +5,6 @@
 
 #include "./src/debug.h"
 #include "./src/millis.h"
+#include "./src/uart.h"
 
 #endif

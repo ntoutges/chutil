@@ -2,9 +2,10 @@
 #include <stdio.h>
 
 #define MILLIS_TEST 0
-#define DEBUG_TEST_1 1
-#define DEBUG_TEST_2 1
-#define DEBUG_TEST_3 1
+#define DEBUG_TEST_1 0
+#define DEBUG_TEST_2 0
+#define DEBUG_TEST_3 0
+#define UART_TEST 1
 
 int main() {
     SystemInit();
@@ -155,6 +156,26 @@ int main() {
 
     if (success) printf("DEBUG: Success!\n\n");
     else printf("DEBUG: Fail...\n\n");
+
+#endif
+
+#if UART_TEST
+
+    chutil_uart0_init(115200, CHUTIL_UART_D5D6);
+
+    uint8_t uart_write[] = "Hello, World!\nOVERFLOW because this is\ntoo much data, don't you think!?";
+    uint8_t length = strlen((char*) uart_write);
+    
+    uint8_t sent = 0;
+    while (1) {
+        uint8_t unsent = chutil_uart_write(CHUTIL_UART0, uart_write + sent, length - sent);
+
+        uint8_t diff = sent;
+        sent = length - unsent;
+        diff = sent - diff;
+
+        if (sent == length) break;
+    }
 
 #endif
 

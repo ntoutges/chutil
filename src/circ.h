@@ -53,6 +53,18 @@ bool chutil_circ_push(chutil_circ_buf* buf, uint8_t dat);
 bool chutil_circ_unshift(chutil_circ_buf* buf, uint8_t* dat);
 
 /**
+ * @brief Consume `n` bytes from the start of the buffer
+ * Doesn't read consumed bytes, simply removes them from the buffer
+ * Useful if some other user (HW or SW) pulls from buffer
+ * 
+ * @param buf   The buffer to consume from
+ * @param n     The number of bytes to consume
+ * @return true     All bytes successfully consumed
+ * @return false    Some bytes unable to be consumed
+ */
+bool chutil_circ_consume_n(chutil_circ_buf* buf, uint8_t n);
+
+/**
  * @brief Check if buffer is full
  * 
  * @param buf   The buffer to read the fullness of
@@ -69,5 +81,17 @@ bool chutil_circ_full(chutil_circ_buf* buf);
  * @return false    Buffer is not empty
  */
 bool chutil_circ_empty(chutil_circ_buf* buf);
+
+/**
+ * @brief Get next contiguous block of memory in the circular buffer
+ * 
+ * @param buf       The buffer to read
+ * @param start     The container to store the pointer to the next contiguous block of memory
+ * @param length    The length of the next contiguous block of memory
+ * 
+ * @return true     On success
+ * @return false    Iff buffer empty: start, length unaffected
+ */
+bool chutil_circ_contiguous(chutil_circ_buf* buf, uint8_t** start, uint8_t* length);
 
 #endif

@@ -37,7 +37,8 @@ bool chutil_circ_unshift(chutil_circ_buf* buf, uint8_t* dat) {
         buf->b = buf->a;
 
     // Unshift
-    *dat = buf->data[buf->a++];
+    *dat = buf->data[buf->a]; // 
+    buf->a++;
 
     // Wraparound iff required
     if (buf->a >= buf->size)
@@ -45,6 +46,48 @@ bool chutil_circ_unshift(chutil_circ_buf* buf, uint8_t* dat) {
 
     // Success!
     return true;
+}
+
+bool chutil_circ_consume_n(chutil_circ_buf* buf, uint8_t n) {
+    if (n == 0) return true; // Vacuously true
+    if (n >= buf->size) { // At or past limit of buffer size
+
+        // Empty buffer
+        buf->a = 0;
+        buf->b = 0;
+        return n == buf->size; // Either `n` clears everything, or too large
+    }
+    
+    // Handle case where buffer wraps around
+    if (
+        buf->b == 0xFF || // Buffer full
+        buf->b < buf->a   // End before start => Contiguous region ends at end of buffer
+    ) {
+        uint8_t end_len = buf->size - buf->a; // Length of range [a, end)
+
+        // Update `b` actual end of buffer
+        // Buffer guaranteed no longer full (n > 0)
+        if (buf->b == 0xFF) buf->b = buf->a;
+
+        // Attempt to pull `n` from range [a, end)
+        if (n <= end_len) { // Enough bytes in [a, end) for `n`
+            buf->a += n; // Consume bytes
+            if (buf->a == buf->size) buf->a = 0; // Wrap around if required
+            return true;
+        }
+
+        // Not enough bytes in just [a, end)
+        // Consume, then pull from [0, b) portion
+        buf->a = 0;
+        n -= end_len;
+    }
+
+    // Circular buffer contents = contiguous buffer contents (a <= b)
+    // `n >= buf->size` condition at start of fn guarantees (b - a >= n)
+
+    buf->a += n; // Consume remaining bytes
+    return true;
+    
 }
 
 bool chutil_circ_full(chutil_circ_buf* buf) {
@@ -60,4 +103,24 @@ bool chutil_circ_full(chutil_circ_buf* buf) {
  */
 bool chutil_circ_empty(chutil_circ_buf* buf) {
     return buf->a == buf->b; // a == b => Empty
+}
+
+bool chutil_circ_contiguous(chutil_circ_buf* buf, uint8_t** start, uint8_t* length) {
+    if (buf->a == buf->b) return false; // Buffer empty
+        
+    // All contiguous start @ buf->a
+    *start = buf->data + buf->a;
+
+    // Handle case where buffer wraps around
+    if (
+        buf->b == 0xFF || // Buffer full
+        buf->b < buf->a   // End before start => Contiguous region ends at end of buffer
+    ) {
+        *length = buf->size - buf->a; // Return range [a, end)
+        return true;
+    }
+
+    // Handle case where buffer contents = contiguous buffer contents
+    *length = buf->b - buf->a;
+    return true;
 }
