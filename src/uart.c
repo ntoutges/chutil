@@ -135,6 +135,8 @@ void chutil_uart0_init(uint32_t baud, chutil_uart_txrx txrx) {
     DMA1_Channel5->PADDR = (uint32_t) &(USART1->DATAR);  // Point at hardware RX buffer
     DMA1_Channel5->MADDR = (uint32_t) _chutil_uart0_buf.rx.data; // Point at software RX buffer
 
+    DMA1_Channel5->CFGR |= DMA_CFGR1_EN;                 // Enable RX DMA transfers
+
     // Enable required DMA interrupt
     NVIC_EnableIRQ(DMA1_Channel4_IRQn);
 }
@@ -222,3 +224,28 @@ uint8_t chutil_uart_write(chutil_uart_device device, uint8_t* bytes, uint8_t len
     return len - sent; // Return number of bytes left to send
 }
 
+bool chutil_uart_read(chutil_uart_device device, uint8_t* ch) {
+    chutil_circ_buf* buf = &(_chutil_uart_buf[device].rx); // Get the required buffer to read from
+
+    // Update software buffer with current DMA progress
+    if (
+        CHUTIL_UART0_EN &&          // HW device is enabled
+        device == _CHUTIL_UART0_IDX // Want to use HW device
+    ) {
+        NVIC_DisableIRQ(DMA1_Channel5_IRQn); // CRITICAL SECTION
+
+        uint8_t cntr = DMA1_Channel5->CNTR; // Create non-volative copy of counter
+        uint8_t offset = buf->size - cntr;
+        
+        if (((buf->b == 0xFF) ? buf->a : buf->b) != offset) { // Some change occurred
+            buf->b = offset;                        // Indicate that hardware was fed
+            if (buf->b == buf->a) buf->b = 0xFF;    // Handle ending full
+        }
+
+        NVIC_EnableIRQ(DMA1_Channel5_IRQn); // CRITICAL SECTION
+    }
+
+    // Attempt to pull byte from buffer
+    // No special provisions required for software
+    return chutil_circ_unshift(buf, ch);
+}

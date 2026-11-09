@@ -37,7 +37,7 @@ bool chutil_circ_unshift(chutil_circ_buf* buf, uint8_t* dat) {
         buf->b = buf->a;
 
     // Unshift
-    *dat = buf->data[buf->a]; // 
+    *dat = buf->data[buf->a];
     buf->a++;
 
     // Wraparound iff required

@@ -177,6 +177,14 @@ int main() {
         if (sent == length) break;
     }
 
+    while (1) {
+        char ch;
+
+        if (chutil_uart_read(CHUTIL_UART0, &ch)) {
+            printf("%c", ch); // Echo!
+        }
+    }
+
 #endif
 
     while (1);

@@ -87,6 +87,16 @@ void chutil_uart0_init(uint32_t baud, chutil_uart_txrx txrx);
 uint8_t chutil_uart_write(chutil_uart_device device, uint8_t* bytes, uint8_t len);
 
 /**
+ * @brief Attempt to read a single byte from some UART device
+ * 
+ * @param device    The UART device to read data out from
+ * @param ch        The container to store the received byte 
+ * @return true     Indicates the buffer was non-empty
+ * @return false    Indicates the receive buffer was empty, and that `*ch` is meaningless
+ */
+bool chutil_uart_read(chutil_uart_device device, uint8_t* ch);
+
+/**
  * @brief Block until some UART device's output buffer is empty
  * 
  * @param device The device to wait to flush
