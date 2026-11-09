@@ -161,7 +161,7 @@ int main() {
 
 #if UART_TEST
 
-    chutil_uart0_init(115200, CHUTIL_UART_D5D6);
+    chutil_uart_init(CHUTIL_UART0, 115200, CHUTIL_UART0_RX0, CHUTIL_UART0_TX0);
 
     uint8_t uart_write[] = "Hello, World!\nOVERFLOW because this is\ntoo much data, don't you think!?";
     uint8_t length = strlen((char*) uart_write);

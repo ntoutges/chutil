@@ -18,7 +18,7 @@ bool _chutil_uart0_tx_dma(); // Update TX DMA register with next chunk of data t
 
 uint8_t _chutil_uart0_tx_dma_len;   // Data currently being transferred to TX buffer via DMA
 
-void chutil_uart0_init(uint32_t baud, chutil_uart_txrx txrx) {
+void _chutil_uart0_init(uint32_t baud, uint8_t remap) {
 
     // +--------------+
     // | BUFFER SETUP |
@@ -44,33 +44,34 @@ void chutil_uart0_init(uint32_t baud, chutil_uart_txrx txrx) {
     GPIO_TypeDef* gpio;
     uint8_t tx_rank, rx_rank;
     
-    switch (txrx) {
-        case CHUTIL_UART_D5D6:
+    // Convet `remap` to actual hardware pins
+    switch (remap) {
+        case 0:
             gpio_group = RCC_APB2Periph_GPIOD;
             gpio = GPIOD;
-            tx_rank = 5;
-            rx_rank = 6;
+            rx_rank = CHUTIL_UART0_RX0 & 0x0F;
+            tx_rank = CHUTIL_UART0_TX0 & 0x0F;
             break;
 
-        case CHUTIL_UART_D0D1:
+        case 1:
             gpio_group = RCC_APB2Periph_GPIOD;
             gpio = GPIOD;
-            tx_rank = 0;
-            rx_rank = 1;
+            rx_rank = CHUTIL_UART0_RX1 & 0x0F;
+            tx_rank = CHUTIL_UART0_TX1 & 0x0F;
             break;
 
-        case CHUTIL_UART_D6D5:
+        case 2:
             gpio_group = RCC_APB2Periph_GPIOD;
             gpio = GPIOD;
-            tx_rank = 6;
-            rx_rank = 5;
+            rx_rank = CHUTIL_UART0_RX2 & 0x0F;
+            tx_rank = CHUTIL_UART0_TX2 & 0x0F;
             break;
 
-        case CHUTIL_UART_C0C1:
+        case 3:
             gpio_group = RCC_APB2Periph_GPIOC;
             gpio = GPIOC;
-            tx_rank = 0;
-            rx_rank = 1;
+            rx_rank = CHUTIL_UART0_RX3 & 0x0F;
+            tx_rank = CHUTIL_UART0_TX3 & 0x0F;
             break;
     }
 
@@ -88,8 +89,8 @@ void chutil_uart0_init(uint32_t baud, chutil_uart_txrx txrx) {
     // Setup alternate function for selected pin
     AFIO->PCFR1 &= ~(AFIO_PCFR1_USART1_REMAP_1 | AFIO_PCFR1_USART1_REMAP);  // Clear register
     AFIO->PCFR1 |= (                                                        // Configure for the proper output pins
-        ((txrx & 0b10) ? AFIO_PCFR1_USART1_REMAP_1 : 0x00) | // Bit 1
-        ((txrx & 0b01) ? AFIO_PCFR1_USART1_REMAP : 0x00)     // Bit 0
+        ((remap & 0b10) ? AFIO_PCFR1_USART1_REMAP_1 : 0x00) | // Bit 1
+        ((remap & 0b01) ? AFIO_PCFR1_USART1_REMAP : 0x00)     // Bit 0
     );
 
     // +--------------------+
@@ -180,6 +181,52 @@ bool _chutil_uart0_tx_dma() {
 }
 
 #endif
+
+bool chutil_uart_init(chutil_uart_device device, uint32_t baud, uint8_t rx, uint8_t tx) {
+    
+#ifdef CHUTIL_UART0_EN
+
+    if (
+        CHUTIL_UART0_EN &&          // HW device is enabled
+        device == _CHUTIL_UART0_IDX // Want to use HW device
+    ) {
+        uint8_t remap;
+
+        switch (rx) {
+            case CHUTIL_UART0_RX0:
+                if (tx != CHUTIL_UART0_TX0) return false; // Invalid TX/RX pair
+                remap = 0;
+                break;
+
+            case CHUTIL_UART0_RX1:
+                if (tx != CHUTIL_UART0_TX1) return false; // Invalid TX/RX pair
+                remap = 1;
+                break;
+
+            case CHUTIL_UART0_RX2:
+                if (tx != CHUTIL_UART0_TX2) return false; // Invalid TX/RX pair
+                remap = 2;
+                break;
+
+            case CHUTIL_UART0_RX3:
+                if (tx != CHUTIL_UART0_TX3) return false; // Invalid TX/RX pair
+                remap = 3;
+                break;
+
+            default:
+                return false; // Invalid RX pin
+        }
+
+        // Initialize hardware, all other software initialization unnecessary (HW handles it!)
+        _chutil_uart0_init(baud, remap);
+        return;
+    }
+
+#endif
+
+    // @TODO: Handle SW UART
+    return false;
+}
 
 uint8_t chutil_uart_write(chutil_uart_device device, uint8_t* bytes, uint8_t len) {
     chutil_circ_buf* buf = &(_chutil_uart_buf[device].tx); // Get the required buffer to push to

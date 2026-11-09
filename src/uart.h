@@ -46,12 +46,14 @@ typedef enum chutil_uart_device {
 } chutil_uart_device;
 
 // Define pins that may be connected to hardware TX/RX peripheral
-typedef enum chutil_uart_txrx {
-    CHUTIL_UART_D5D6 = 0b00,
-    CHUTIL_UART_D0D1 = 0b01,
-    CHUTIL_UART_D6D5 = 0b10,
-    CHUTIL_UART_C0C1 = 0b11,
-} chutil_uart_txrx;
+#define CHUTIL_UART0_RX0 PD6
+#define CHUTIL_UART0_TX0 PD5
+#define CHUTIL_UART0_RX1 PD1
+#define CHUTIL_UART0_TX1 PD0
+#define CHUTIL_UART0_RX2 PD5
+#define CHUTIL_UART0_TX2 PD6
+#define CHUTIL_UART0_RX3 PC1
+#define CHUTIL_UART0_TX3 PC0
 
 // Define circular buffer data structure pair
 typedef struct chutil_uart_buf {
@@ -66,12 +68,21 @@ typedef struct chutil_uart_data {
 } chutil_uart_data;
 
 /**
- * @brief Initialize hardware USART module for UART transmission
+ * @brief Initialize some UART module for UART rx/tx
+ * Device 0 => Hardware UART (preferred)
+ * Device 1+ => Software UART
  * 
- * @param baud  Baud rate to transmit/receive at
- * @param pin_fn 
+ * @param device    The UART device to initialize
+ * @param baud      The baud rate for this device to run at
+ * @param rx        The pin to use for RX (P<port><number> macro)
+ * @param tx        The pin to use for TX (P<port><number> macro)
+ * 
+ * @return true     Indicates the device was properly initialized
+ * @return false    Indicates the device could not be initialized
+ * If hardware device, this will also fail if the chosen TX/RX ports
+ * don't match up with the available candidates
  */
-void chutil_uart0_init(uint32_t baud, chutil_uart_txrx txrx);
+bool chutil_uart_init(chutil_uart_device device, uint32_t baud, uint8_t rx, uint8_t tx);
 
 /**
  * @brief Queue data to be sent via some UART device **asynchronously**
@@ -102,7 +113,5 @@ bool chutil_uart_read(chutil_uart_device device, uint8_t* ch);
  * @param device The device to wait to flush
  */
 void chutil_uart_flush(chutil_uart_device device);
-
-// void chutil_uartn_init(uint32_t baud, uint8_t tx_pin, uint8_t rx_pin);
 
 #endif
