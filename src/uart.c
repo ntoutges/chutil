@@ -37,8 +37,6 @@ void _chutil_uart0_init(uint32_t baud, uint8_t remap) {
     // +-----------+
     // | MUX SETUP |
     // +-----------+
-
-    RCC->APB2PCENR |= RCC_APB2Periph_USART1; // Enable USART1 peripheral
     
     uint32_t gpio_group;
     GPIO_TypeDef* gpio;
@@ -165,7 +163,10 @@ bool _chutil_uart0_tx_dma() {
     bool nonempty = chutil_circ_contiguous(&(_chutil_uart0_buf.tx), &start, &length);
 
     // No more data left to transfer
-    if (!nonempty) return false;
+    if (!nonempty) {
+        _chutil_uart0_tx_dma_len = 0;
+        return false;
+    }
 
     // Track number of bytes
     _chutil_uart0_tx_dma_len = length;
@@ -219,7 +220,7 @@ bool chutil_uart_init(chutil_uart_device device, uint32_t baud, uint8_t rx, uint
 
         // Initialize hardware, all other software initialization unnecessary (HW handles it!)
         _chutil_uart0_init(baud, remap);
-        return;
+        return true;
     }
 
 #endif
@@ -240,7 +241,7 @@ uint8_t chutil_uart_write(chutil_uart_device device, uint8_t* bytes, uint8_t len
 
         uint8_t cntr = DMA1_Channel4->CNTR; // Make non-volatile copy of CNTR
 
-        uint8_t size = _chutil_uart0_tx_dma_len - cntr; // Number of elements consumed so-far
+        uint8_t size = _chutil_uart0_tx_dma_len - cntr; // Number of elements consumed since last check
         chutil_circ_consume_n(buf, size); // Consume elements from circular buffer
         _chutil_uart0_tx_dma_len = cntr; // Mark elements as consumed in current transfer
 
@@ -279,7 +280,7 @@ bool chutil_uart_read(chutil_uart_device device, uint8_t* ch) {
         CHUTIL_UART0_EN &&          // HW device is enabled
         device == _CHUTIL_UART0_IDX // Want to use HW device
     ) {
-        NVIC_DisableIRQ(DMA1_Channel5_IRQn); // CRITICAL SECTION
+        // NVIC_DisableIRQ(DMA1_Channel5_IRQn); // CRITICAL SECTION
 
         uint8_t cntr = DMA1_Channel5->CNTR; // Create non-volative copy of counter
         uint8_t offset = buf->size - cntr;
@@ -289,10 +290,15 @@ bool chutil_uart_read(chutil_uart_device device, uint8_t* ch) {
             if (buf->b == buf->a) buf->b = 0xFF;    // Handle ending full
         }
 
-        NVIC_EnableIRQ(DMA1_Channel5_IRQn); // CRITICAL SECTION
+        // NVIC_EnableIRQ(DMA1_Channel5_IRQn); // CRITICAL SECTION
     }
 
     // Attempt to pull byte from buffer
     // No special provisions required for software
     return chutil_circ_unshift(buf, ch);
+}
+
+bool chutil_uart_flushed(chutil_uart_device device) {
+    chutil_circ_buf* buf = &(_chutil_uart_buf[device].tx); // Get the required transmit buffer
+    return chutil_circ_empty(buf);
 }

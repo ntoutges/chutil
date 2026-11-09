@@ -108,10 +108,13 @@ uint8_t chutil_uart_write(chutil_uart_device device, uint8_t* bytes, uint8_t len
 bool chutil_uart_read(chutil_uart_device device, uint8_t* ch);
 
 /**
- * @brief Block until some UART device's output buffer is empty
+ * @brief Check if a device's output buffer is empty
+ * This can be used to flush the TX buffer
  * 
- * @param device The device to wait to flush
+ * @param device The device to check the flush status of
+ * @return true     The device's output buffer is empty
+ * @return false    The device still has data to transmit
  */
-void chutil_uart_flush(chutil_uart_device device);
+bool chutil_uart_flushed(chutil_uart_device device);
 
 #endif

@@ -83,10 +83,18 @@ bool chutil_circ_consume_n(chutil_circ_buf* buf, uint8_t n) {
     }
 
     // Circular buffer contents = contiguous buffer contents (a <= b)
-    // `n >= buf->size` condition at start of fn guarantees (b - a >= n)
 
-    buf->a += n; // Consume remaining bytes
-    return true;
+    // Attempt to pull `n` from rante [a, b)
+    if (n <= buf->b - buf->a) { 
+        buf->a += n; // No wrap around required
+        return true;
+    }
+
+    // Not enough bytes in [a, b)
+    // Empty buffer
+    buf->a = 0;
+    buf->b = 0;
+    return false;
     
 }
 

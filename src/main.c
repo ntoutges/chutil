@@ -161,29 +161,64 @@ int main() {
 
 #if UART_TEST
 
-    chutil_uart_init(CHUTIL_UART0, 115200, CHUTIL_UART0_RX0, CHUTIL_UART0_TX0);
+    // Assumes TX connected to RX
 
-    uint8_t uart_write[] = "Hello, World!\nOVERFLOW because this is\ntoo much data, don't you think!?";
-    uint8_t length = strlen((char*) uart_write);
+    chutil_uart_init(CHUTIL_UART0, 9600, CHUTIL_UART0_RX0, CHUTIL_UART0_TX0);
+
+    // uint8_t uart_write[] = "Some long data that overflows";
+    uint8_t uart_write[] = "abcdefghijklmno";
+    uint8_t uart_tx_i = strlen((char*) uart_write);
+
+    printf("Sending \"%s\"...\n      > \"", uart_write);
+
+    uint8_t uart_rx_i = 0;
+    bool uart_rx_success = true;
     
     uint8_t sent = 0;
-    while (1) {
-        uint8_t unsent = chutil_uart_write(CHUTIL_UART0, uart_write + sent, length - sent);
+    while (true) {
+        uint8_t unsent = chutil_uart_write(CHUTIL_UART0, uart_write + sent, uart_tx_i - sent);
 
         uint8_t diff = sent;
-        sent = length - unsent;
+        sent = uart_tx_i - unsent;
         diff = sent - diff;
 
-        if (sent == length) break;
-    }
+        if (unsent == 0) break;
 
-    while (1) {
-        char ch;
+        // Attempt to read from RX buffer
+        uint8_t ch;
+        while (chutil_uart_read(CHUTIL_UART0, &ch)) {
+            // printf("(%c)", ch);
 
-        if (chutil_uart_read(CHUTIL_UART0, &ch)) {
-            printf("%c", ch); // Echo!
+            // Character doesn't match...
+            if (ch != uart_write[uart_rx_i]) {
+                uart_rx_success = false;
+            }
+
+            uart_rx_i++;
         }
     }
+
+    while (uart_rx_i < uart_tx_i) {
+
+        uint8_t ch;
+        if (chutil_uart_read(CHUTIL_UART0, &ch)) {
+            printf("%c", ch);
+
+            // Character doesn't match...
+            if (ch != uart_write[uart_rx_i]) {
+                uart_rx_success = false;
+            }
+
+            uart_rx_i++;
+        }
+    }
+
+    printf("\"\n");
+
+    if (uart_rx_success) {
+        printf("UART echo success!\n");
+    }
+    else printf("Character(s) mismatch!\n");
 
 #endif
 
