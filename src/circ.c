@@ -48,6 +48,16 @@ bool chutil_circ_unshift(chutil_circ_buf* buf, uint8_t* dat) {
     return true;
 }
 
+bool chutil_circ_peek(chutil_circ_buf* buf, uint8_t* dat) {
+    if (buf->a == buf->b) return false; // Buffer empty
+
+    // Peek
+    *dat = buf->data[buf->a];
+
+    // Success!
+    return true;
+}
+
 bool chutil_circ_consume_n(chutil_circ_buf* buf, uint8_t n) {
     if (n == 0) return true; // Vacuously true
     if (n >= buf->size) { // At or past limit of buffer size

@@ -5,7 +5,8 @@
 #define DEBUG_TEST_1 0
 #define DEBUG_TEST_2 0
 #define DEBUG_TEST_3 0
-#define UART_TEST 1
+#define UART0_TEST 0
+#define UART1_TEST 1
 
 int main() {
     SystemInit();
@@ -159,10 +160,9 @@ int main() {
 
 #endif
 
-#if UART_TEST
+#if UART0_TEST
 
     // Assumes TX connected to RX
-
     chutil_uart_init(CHUTIL_UART0, 9600, CHUTIL_UART0_RX0, CHUTIL_UART0_TX0);
 
     // uint8_t uart_write[] = "Some long data that overflows";
@@ -219,6 +219,19 @@ int main() {
         printf("UART echo success!\n");
     }
     else printf("Character(s) mismatch!\n");
+
+#endif
+
+#if UART1_TEST
+
+    // Assumes TX connected to RX
+    chutil_uart_init(CHUTIL_UART1, 9600, PC2, PC1);
+
+    uint8_t uart1_write[] = "abcdefghijklmno";
+    uint8_t uart1_len = strlen((char*) uart1_write);
+
+    chutil_uart_write(CHUTIL_UART1, uart1_write, uart1_len);
+    printf("Sending data...!\n");
 
 #endif
 

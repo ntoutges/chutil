@@ -12,14 +12,24 @@
 #define CHUTIL_UART_BUF 16
 
 // Configure which devices are enabled
-#define CHUTIL_UART0_EN 1
-#define CHUTIL_UART1_EN 0
+#define CHUTIL_UART0_EN 0
+#define CHUTIL_UART1_EN 1
 #define CHUTIL_UART2_EN 0
+
+// Count number of enabled hardware/software devices
+#define _CHUTIL_UART0_CT (CHUTIL_UART0_EN)
+#define _CHUTIL_UARTn_CT (CHUTIL_UART1_EN + CHUTIL_UART2_EN)
 
 // Define indices of tx/rx buffers of each device
 #define _CHUTIL_UART0_IDX (0)
 #define _CHUTIL_UART1_IDX (_CHUTIL_UART0_IDX + CHUTIL_UART0_EN)
 #define _CHUTIL_UART2_IDX (_CHUTIL_UART1_IDX + CHUTIL_UART1_EN)
+
+// Convert device IDX to software data index
+// Valid for all software device indices
+// Software data index 0 follows order of traditional devices,
+// with 0 set immediately after last HW device
+#define _CHUTIL_UARTn_IDX2DAT(idx) (idx - _CHUTIL_UART0_CT)
 
 // Number of tx/rx buffers required
 #define _CHUTIL_UART_BUF_CT (_CHUTIL_UART2_IDX + CHUTIL_UART2_EN)
@@ -67,6 +77,34 @@ typedef struct chutil_uart_data {
     uint8_t tx[CHUTIL_UART_BUF];
     uint8_t rx[CHUTIL_UART_BUF];
 } chutil_uart_data;
+
+// State of FSM used for software TX
+typedef enum __attribute__((__packed__)) chutil_uart_tx_fsm {
+    // Reserve states 0-7 for specifically sending bits   
+    // These states run "DATA" ticks
+
+    // Further states run infrastructure to support UART transmission
+    CHUTIL_UART_S_STOP = 8, // Send STOP bit on next FSM tick
+    CHUTIL_UART_S_START,    // Send START bit on next FSM tick
+    CHUTIL_UART_S_IDLE,     // FSM currently inactive
+} chutil_uartn_tx_fsm;
+
+typedef struct chutil_uartn_tx_state {
+    chutil_uartn_tx_fsm fsm;    // The FSM state
+    uint8_t dat;                // The data to transmit
+                                // Stored in state to avoid needing to
+                                // run circ_peek lookup on each data tick
+} chutil_uartn_tx_state;
+
+// Data associated with each software device
+typedef struct chutil_uartn_data {
+    uint8_t rx_pin;                 // Configured RX pin
+    uint8_t tx_pin;                 // Configured TX pin
+    uint16_t brr;                   // Configured baud rate divisor
+                                    // Wait this many ticks for 1 bit frame
+    chutil_uartn_tx_state state;    // Current TX FSM state
+    // @TODO: Store RX FSM state
+} chutil_uartn_data;
 
 /**
  * @brief Initialize some UART module for UART rx/tx
