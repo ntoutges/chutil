@@ -6,6 +6,7 @@
 #include <stdbool.h>
 
 #include "circ.h"
+#include "pinconfig.h"
 
 // Size of send/receive buffers (bytes)
 #define CHUTIL_UART_BUF 16

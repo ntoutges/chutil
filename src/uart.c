@@ -34,56 +34,6 @@ void _chutil_uart0_init(uint32_t baud, uint8_t remap) {
     RCC->APB2PCENR |= RCC_APB2Periph_USART1; // Enable USART module
     RCC->AHBPCENR |= RCC_AHBPeriph_DMA1;      // Enable DMA
 
-    // +-----------+
-    // | MUX SETUP |
-    // +-----------+
-    
-    uint32_t gpio_group;
-    GPIO_TypeDef* gpio;
-    uint8_t tx_rank, rx_rank;
-    
-    // Convet `remap` to actual hardware pins
-    switch (remap) {
-        case 0:
-            gpio_group = RCC_APB2Periph_GPIOD;
-            gpio = GPIOD;
-            rx_rank = CHUTIL_UART0_RX0 & 0x0F;
-            tx_rank = CHUTIL_UART0_TX0 & 0x0F;
-            break;
-
-        case 1:
-            gpio_group = RCC_APB2Periph_GPIOD;
-            gpio = GPIOD;
-            rx_rank = CHUTIL_UART0_RX1 & 0x0F;
-            tx_rank = CHUTIL_UART0_TX1 & 0x0F;
-            break;
-
-        case 2:
-            gpio_group = RCC_APB2Periph_GPIOD;
-            gpio = GPIOD;
-            rx_rank = CHUTIL_UART0_RX2 & 0x0F;
-            tx_rank = CHUTIL_UART0_TX2 & 0x0F;
-            break;
-
-        case 3:
-            gpio_group = RCC_APB2Periph_GPIOC;
-            gpio = GPIOC;
-            rx_rank = CHUTIL_UART0_RX3 & 0x0F;
-            tx_rank = CHUTIL_UART0_TX3 & 0x0F;
-            break;
-    }
-
-    RCC->APB2PCENR |= gpio_group; // Enable required GPIO port
-
-    // Setup TX pin to push to
-    gpio->CFGLR &= ~(0x0F << (4*tx_rank));                                      // Clear register
-    gpio->CFGLR |= ((GPIO_Speed_10MHz | GPIO_CNF_OUT_PP_AF) << (4*tx_rank));    // Configure for TX (OUTPUT, alternate function)
-
-    // Setup RX pin to source from
-    gpio->CFGLR &= ~(0x0F << (4*rx_rank));              // Clear register
-    gpio->CFGLR |= ((GPIO_CNF_IN_PUPD) << (4*rx_rank)); // Configure for RX (INPUT, pullup/down)
-    gpio->OUTDR |= 0x01 << rx_rank;                     // Specifically: Pullup for RX
-
     // Setup alternate function for selected pin
     AFIO->PCFR1 &= ~(AFIO_PCFR1_USART1_REMAP_1 | AFIO_PCFR1_USART1_REMAP);  // Clear register
     AFIO->PCFR1 |= (                                                        // Configure for the proper output pins
@@ -184,6 +134,19 @@ bool _chutil_uart0_tx_dma() {
 #endif
 
 bool chutil_uart_init(chutil_uart_device device, uint32_t baud, uint8_t rx, uint8_t tx) {
+
+    funPinEn(rx); // Enable required GPIO port
+                  // Both RX and TX use the same port
+
+    // Setup RX pin to source from
+    funPinMode(rx, GPIO_CNF_IN_PUPD); // Configure for RX (INPUT, pullup/down)
+    funPinDR(rx, FUN_PULLUP);         // Specifically: Pullup for RX
+
+    // Setup TX pin to push to
+    uint8_t tx_config = (CHUTIL_UART0_EN && device == _CHUTIL_UART0_IDX)
+        ?  GPIO_Speed_10MHz | GPIO_CNF_OUT_PP_AF    // Hardware TX (OUTPUT, alternate function)
+        : GPIO_Speed_10MHz | GPIO_CNF_OUT_PP;       // Software TX (OUTPUT)
+    funPinMode(tx, tx_config);
     
 #ifdef CHUTIL_UART0_EN
 
