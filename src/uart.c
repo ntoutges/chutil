@@ -232,7 +232,6 @@ void _chutil_uartn_tim2_unschedule(chutil_uart_device device) {
  * @param device    The device to run the state machine on
  */
 void _chutil_uartn_tx_runner(chutil_uart_device device) {
-    uint16_t start = TIM2->CNT;
 
     // Get and extract data from available software data
     chutil_uartn_data* data = &(_chutil_uartn_data[_CHUTIL_UARTn_IDX2DAT(device)]);
@@ -300,9 +299,6 @@ void _chutil_uartn_tx_runner(chutil_uart_device device) {
             data->state.fsm = CHUTIL_UART_S_CONTINUE;
             break;
     }
-
-    uint16_t end = TIM2->CNT;
-    if (timing_i < sizeof(timing) / sizeof(*timing)) timing[timing_i++] = (uint16_t) (end - start);
 }
 
 /**
