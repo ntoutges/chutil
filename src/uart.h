@@ -87,6 +87,8 @@ typedef enum __attribute__((__packed__)) chutil_uart_tx_fsm {
     CHUTIL_UART_S_STOP = 8, // Send STOP bit on next FSM tick
     CHUTIL_UART_S_START,    // Send START bit on next FSM tick
     CHUTIL_UART_S_IDLE,     // FSM currently inactive
+    CHUTIL_UART_S_CONTINUE, // FSM currently inactive, waiting for STOP bit to complete
+                            // Runs IDLE code on tick
 } chutil_uartn_tx_fsm;
 
 typedef struct chutil_uartn_tx_state {

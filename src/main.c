@@ -8,6 +8,8 @@
 #define UART0_TEST 0
 #define UART1_TEST 1
 
+extern uint32_t timing[16];
+
 int main() {
     SystemInit();
     funGpioInitAll();
@@ -225,13 +227,33 @@ int main() {
 #if UART1_TEST
 
     // Assumes TX connected to RX
-    chutil_uart_init(CHUTIL_UART1, 9600, PC2, PC1);
+    chutil_uart_init(CHUTIL_UART1, 57600, PC2, PC1);
 
-    uint8_t uart1_write[] = "abcdefghijklmno";
-    uint8_t uart1_len = strlen((char*) uart1_write);
+    // uint8_t uart1_write[] = "ABCD";
+    // uint8_t uart1_len = strlen((char*) uart1_write);
 
-    chutil_uart_write(CHUTIL_UART1, uart1_write, uart1_len);
-    printf("Sending data...!\n");
+    // chutil_uart_write(CHUTIL_UART1, uart1_write, uart1_len);
+
+    // uint32_t start = millis();
+    // while (millis() < start + 100);
+
+    // printf("Sending data...!\n");
+    
+    for (uint16_t i = 0; i < 256; i++) {
+        uint8_t write = i;
+        chutil_uart_write(CHUTIL_UART1, &write, 1);
+
+        printf("Sending %d\n", i);
+
+        uint32_t start = millis();
+        while (millis() < start + 200);
+
+        printf(" timing: [ ");
+        for (uint8_t i = 0; i < sizeof(timing) / sizeof(*timing); i++) {
+            printf("%ld ", timing[i]);
+        }
+        printf("]\n");
+    }
 
 #endif
 

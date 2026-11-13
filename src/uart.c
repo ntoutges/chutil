@@ -135,6 +135,9 @@ bool _chutil_uart0_tx_dma() {
 
 chutil_uartn_data _chutil_uartn_data[_CHUTIL_UARTn_CT]; // Store current state machine state
 
+uint32_t timing[16] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+uint32_t timing_i = 0;
+
 /**
  * @brief Get the number of bits to the next bit change,
  * starting from the least-significant-bit.
@@ -150,11 +153,13 @@ chutil_uartn_data _chutil_uartn_data[_CHUTIL_UARTn_CT]; // Store current state m
  * @return The number of bits from the `idx` bit to the first bit that doesn't match the `idx` bit value
  */
 uint8_t _chutil_uartn_bit_skip(uint8_t dat, int8_t idx) {
-    uint8_t ref = (idx == 0)
+    uint16_t start = TIM2->CNT;
+
+    uint8_t ref = (idx == -1)
         ? 0                    // Start bit
         : (dat >> idx) & 0x01; // Data bit
 
-    // Loop through all data bits< skipping initial reference bit (known to match, by def.)
+    // Loop through all data bits, skipping initial reference bit (known to match, by def.)
     for (int8_t i = idx + 1; i < 8; i++) {
         
         // Difference found!
@@ -162,6 +167,10 @@ uint8_t _chutil_uartn_bit_skip(uint8_t dat, int8_t idx) {
             return i - idx;
         }
     }
+
+
+    uint16_t end = TIM2->CNT;
+    timing[timing_i++] = (uint16_t) (end - start);
 
     // No diff found in any bit
     // Assume bit 8 (stop) has diff
@@ -184,10 +193,11 @@ void _chutil_uartn_tim2_schedule(chutil_uart_device device, uint8_t bits, uint16
 
     // Compute ticks to wait
     // Clamp to a max of 16 bits to avoid overflow
-    uint16_t max_bits = 65536 / brr; // Maximum allowable value for `bits` to avoid overflow when translating to ticks
-    uint16_t ticks = (bits > max_bits)
-        ? (max_bits * brr)              // Too many bits requested, cap at `max_bits`
-        : (ticks * brr);                // Enough space in 16-bit register to fit all bit times
+    uint16_t max_bits = 65535 / brr; // Maximum allowable value for `bits` to avoid overflow when translating to ticks
+    uint16_t ticks = brr * ((bits > max_bits)
+        ? max_bits  // Too many bits requested, cap at `max_bits`
+        : bits      // Enough space in 16-bit register to fit all bit times
+    );
 
     // Get TIM2 channel from device IDX
     // = <device idx> - <last hardare timer idx> + 1 (timers are 1-indexed)
@@ -199,9 +209,23 @@ void _chutil_uartn_tim2_schedule(chutil_uart_device device, uint8_t bits, uint16
     else *TIM2_CHnCVR += ticks;                  // Advance timer by specified period
 
     // Enable channel interrupt
-    TIM2->DMAINTENR |= (0x01 << channel);
+    TIM2->INTFR = ~(TIM_CC1IF << (channel - 1)); // Clear previously set flag
+    TIM2->DMAINTENR |= (0x01 << channel);        // Enable channel interrupt
 }
 
+/**
+ * @brief Disable timer interrupt on specific channel dictated by the given device
+ * 
+ * @param device    The device to stop running on timer
+ */
+void _chutil_uartn_tim2_unschedule(chutil_uart_device device) {
+
+    // Get TIM2 channel from device IDX
+    // = <device idx> - <last hardare timer idx> + 1 (timers are 1-indexed)
+    uint8_t channel = device - _CHUTIL_UART0_CT + 1;
+
+    TIM2->DMAINTENR &= ~(0x01 << channel);
+}
 
 /**
  * @brief Run TX state machine
@@ -220,7 +244,7 @@ void _chutil_uartn_tx_runner(chutil_uart_device device) {
 
         // Update output state
         bool output = (state.dat >> state.fsm) & 0x01; // Compute output state based on current bit
-        funDigitalWrite(data->tx_pin, output);
+        funDigitalWrite(data->tx_pin, output ? FUN_HIGH : FUN_LOW);
 
         // Handle minimum-CPU-intensive bit timing
         uint8_t delta = _chutil_uartn_bit_skip(state.dat, state.fsm); // Get number of bits to skip
@@ -236,13 +260,22 @@ void _chutil_uartn_tx_runner(chutil_uart_device device) {
 
         // Currently doing nothing
         // Check if new data ready to be sent
+        case CHUTIL_UART_S_CONTINUE:
         case CHUTIL_UART_S_IDLE: {
             
             // Get output buffer
-            chutil_circ_buf buf = _chutil_uart_buf[device].tx;
+            chutil_circ_buf* buf = &(_chutil_uart_buf[device].tx);
             
-            bool success = chutil_circ_unshift(&buf, &(data->state.dat));
-            if (!success) break; // No more data in buffer; Resume true idle state
+            bool success = chutil_circ_unshift(buf, &(data->state.dat));
+            
+            // No more data in buffer; Resume true idle state (doing nothing...)
+            if (!success) {
+                data->state.fsm = CHUTIL_UART_S_IDLE;
+                _chutil_uartn_tim2_unschedule(device);
+                break; 
+            }
+
+            state.dat = data->state.dat; // Update state copy
             
             // Data found, continue to `start` state
             // nobreak;
@@ -252,16 +285,18 @@ void _chutil_uartn_tx_runner(chutil_uart_device device) {
         case CHUTIL_UART_S_START: {
             uint8_t delta = _chutil_uartn_bit_skip(state.dat, -1);       // Get number of bits to skip from start bit
             _chutil_uartn_tim2_schedule(device, delta, data->brr, true); // Schedule us to run when required
+            data->state.fsm = delta - 1;                                 // Update state to next data bit to process
 
-            funDigitalWrite(data->rx_pin, 0); // Send start bit
+            funDigitalWrite(data->tx_pin, FUN_LOW); // Send start bit
             break;
         }
 
         // Send stop bit, then queue idle
         case CHUTIL_UART_S_STOP:
-            funDigitalWrite(data->rx_pin, 1); // Send stop bit
+            funDigitalWrite(data->tx_pin, FUN_HIGH); // Send stop bit
 
             _chutil_uartn_tim2_schedule(device, 1, data->brr, false); // Schedule to run after stop bit finishes
+            data->state.fsm = CHUTIL_UART_S_CONTINUE;
             break;
     }
 }
@@ -295,7 +330,7 @@ bool _chutil_uartn_init(chutil_uart_device device, uint32_t brr, uint8_t rx, uin
     RCC->APB1PCENR |= RCC_APB1Periph_TIM2; // Enable TIM2
     TIM2->PSC = 0;              // Disable prescalar
     TIM2->ATRLR = 0xFFFF;       // Disable auto-reload
-    TIM2->CTLR2 |= TIM_CEN;     // Start timer
+    TIM2->CTLR1 |= TIM_CEN;     // Start timer
 
     // Enable TIM2 interrupts
     NVIC_EnableIRQ(TIM2_IRQn);
@@ -314,13 +349,14 @@ bool _chutil_uartn_init(chutil_uart_device device, uint32_t brr, uint8_t rx, uin
 void TIM2_IRQHandler() __attribute__((interrupt));
 void TIM2_IRQHandler() {
     uint16_t intfr = TIM2->INTFR; // Make copy of INTFR
+    uint16_t intenr = TIM2->DMAINTENR;
 
 #if _CHUTIL_UARTn_CT >= 1
 
     // Check if channel 1 triggered interrupt
-    if (intfr & TIM_CC1IF) {
+    if ((intenr & TIM_CC1IE) && (intfr & TIM_CC1IF)) {
         _chutil_uartn_tx_runner(_CHUTIL_UART0_CT); // Run first device
-        intfr &= ~(TIM_CC1IF); // Clear interrupt bit
+        TIM2->INTFR &= ~(TIM_CC1IF); // Clear interrupt bit
     }
 
 #endif
@@ -328,9 +364,9 @@ void TIM2_IRQHandler() {
 #if _CHUTIL_UARTn_CT >= 2
 
     // Check if channel 2 triggered interrupt
-    if (intfr & TIM_CC2IF) {
+    if ((intenr & TIM_CC2IE) && intfr & TIM_CC2IF) {
         _chutil_uartn_tx_runner(_CHUTIL_UART0_CT + 1); // Run second device
-        intfr &= ~(TIM_CC2IF); // Clear interrupt bit
+        TIM2->INTFR &= ~(TIM_CC2IF); // Clear interrupt bit
     }
 
 #endif
@@ -406,7 +442,7 @@ bool chutil_uart_init(chutil_uart_device device, uint32_t baud, uint8_t rx, uint
 #if CHUTIL_UART1_EN
 
     // SW-specific initialization
-    if (device > _CHUTIL_UART0_CT) { // Want to use SW device
+    if (device >= _CHUTIL_UART0_CT) { // Want to use SW device
         return _chutil_uartn_init(device, brr, rx, tx);
     }
 
@@ -457,13 +493,27 @@ uint8_t chutil_uart_write(chutil_uart_device device, uint8_t* bytes, uint8_t len
 
 #endif
 
-    // // Writing to SW device
-    // // Provide initial kick into action
-    // else {
+#if _CHUTIL_UARTn_CT
 
-    // }
-    
-    // @TODO: Handle software 
+    // Writing to SW device
+    // Provide initial kick into action
+    if (device >= _CHUTIL_UART0_CT) {
+        NVIC_DisableIRQ(TIM2_IRQn); // CRITICAL SECTION
+
+        // Get and extract FSM data to determine
+        // if SW state machine needs a kick
+        chutil_uartn_tx_fsm fsm = _chutil_uartn_data[_CHUTIL_UARTn_IDX2DAT(device)].state.fsm;
+
+        // Device currently idle (**NOT** in the middle of transmission)
+        // Kick into gear
+        if (fsm == CHUTIL_UART_S_IDLE) {
+            _chutil_uartn_tx_runner(device);
+        }
+
+        NVIC_EnableIRQ(TIM2_IRQn); // CRITICAL SECTION
+    }
+
+#endif
 
     return len - sent; // Return number of bytes left to send
 }
@@ -471,11 +521,10 @@ uint8_t chutil_uart_write(chutil_uart_device device, uint8_t* bytes, uint8_t len
 bool chutil_uart_read(chutil_uart_device device, uint8_t* ch) {
     chutil_circ_buf* buf = &(_chutil_uart_buf[device].rx); // Get the required buffer to read from
 
+#if CHUTIL_UART0_EN
+
     // Update software buffer with current DMA progress
-    if (
-        CHUTIL_UART0_EN &&          // HW device is enabled
-        device == _CHUTIL_UART0_IDX // Want to use HW device
-    ) {
+    if (device == _CHUTIL_UART0_IDX) { // Want to use HW device
         // NVIC_DisableIRQ(DMA1_Channel5_IRQn); // CRITICAL SECTION
 
         uint8_t cntr = DMA1_Channel5->CNTR; // Create non-volative copy of counter
@@ -488,6 +537,8 @@ bool chutil_uart_read(chutil_uart_device device, uint8_t* ch) {
 
         // NVIC_EnableIRQ(DMA1_Channel5_IRQn); // CRITICAL SECTION
     }
+
+#endif
 
     // Attempt to pull byte from buffer
     // No special provisions required for software
