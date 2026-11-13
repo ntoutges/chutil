@@ -153,28 +153,27 @@ uint32_t timing_i = 0;
  * @return The number of bits from the `idx` bit to the first bit that doesn't match the `idx` bit value
  */
 uint8_t _chutil_uartn_bit_skip(uint8_t dat, int8_t idx) {
-    uint16_t start = TIM2->CNT;
 
     uint8_t ref = (idx == -1)
         ? 0                    // Start bit
         : (dat >> idx) & 0x01; // Data bit
 
-    // Loop through all data bits, skipping initial reference bit (known to match, by def.)
-    for (int8_t i = idx + 1; i < 8; i++) {
-        
-        // Difference found!
-        if (ref != ((dat >> i) & 0x01)) {
-            return i - idx;
-        }
-    }
+    // Quickly compute
+    dat >>= idx + 1;
+    
+    if (ref) dat = ~dat; // Invert data based on reference
+                         // Prepares data for next step
+                         
+    // Data is only 0s. Return all remaining bits
+    if (dat == 0x00) return 8 - idx;
 
+    // Divide-and-conquer approach to finding number of trailing zeroes
+    uint8_t bits = 1;
+    if ((dat & 0x0F) == 0x00) { bits += 4; dat >>= 4; }
+    if ((dat & 0x03) == 0x00) { bits += 2; dat >>= 2; }
+    if ((dat & 0x01) == 0x00) { bits += 1; }
 
-    uint16_t end = TIM2->CNT;
-    timing[timing_i++] = (uint16_t) (end - start);
-
-    // No diff found in any bit
-    // Assume bit 8 (stop) has diff
-    return 8 - idx;
+    return bits;
 }
 
 /**
@@ -233,6 +232,7 @@ void _chutil_uartn_tim2_unschedule(chutil_uart_device device) {
  * @param device    The device to run the state machine on
  */
 void _chutil_uartn_tx_runner(chutil_uart_device device) {
+    uint16_t start = TIM2->CNT;
 
     // Get and extract data from available software data
     chutil_uartn_data* data = &(_chutil_uartn_data[_CHUTIL_UARTn_IDX2DAT(device)]);
@@ -248,6 +248,7 @@ void _chutil_uartn_tx_runner(chutil_uart_device device) {
 
         // Handle minimum-CPU-intensive bit timing
         uint8_t delta = _chutil_uartn_bit_skip(state.dat, state.fsm); // Get number of bits to skip
+
         _chutil_uartn_tim2_schedule(device, delta, data->brr, false); // Schedule us to run later
 
         // Advance state
@@ -299,6 +300,9 @@ void _chutil_uartn_tx_runner(chutil_uart_device device) {
             data->state.fsm = CHUTIL_UART_S_CONTINUE;
             break;
     }
+
+    uint16_t end = TIM2->CNT;
+    if (timing_i < sizeof(timing) / sizeof(*timing)) timing[timing_i++] = (uint16_t) (end - start);
 }
 
 /**
