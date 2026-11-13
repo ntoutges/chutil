@@ -179,8 +179,9 @@ uint8_t _chutil_uartn_bit_skip(uint8_t dat, int8_t idx) {
 /**
  * @brief   Schedule an interrupt on some channel within TIM2 based on the given
  * device, waiting `bits` bit times, as specified by the given BRR divisor
- * This will wait _up to_ `bits*brr` ticks. The delayed time may be shorter by
- * some multiple of `brr` to avoid the 16-bit timer CVR overflow
+ * This will wait `bits*brr` ticks. Note that the result `bits*brr` **MUST** be under 65535, to
+ * avoid timer overflows
+ * => Min baud rate of 48,000,000 / 65535 * 9 = 6600 b/s
  * 
  * @param device    The device to schedule an interrupt for
  * @param bits      The number of bit times to wait for
@@ -190,25 +191,12 @@ uint8_t _chutil_uartn_bit_skip(uint8_t dat, int8_t idx) {
  */
 void _chutil_uartn_tim2_schedule(chutil_uart_device device, uint8_t bits, uint16_t brr, bool reset) {
 
-    // Compute ticks to wait
-    // Clamp to a max of 16 bits to avoid overflow
-    uint16_t max_bits = 65535 / brr; // Maximum allowable value for `bits` to avoid overflow when translating to ticks
-    bits = ((bits > max_bits)
-        ? max_bits  // Too many bits requested, cap at `max_bits`
-        : bits      // Enough space in 16-bit register to fit all bit times
-    );
-
-    uint16_t start = TIM2->CNT;
-
     // Optimized multiply; Assume bits <= 15
     uint16_t ticks = 0;
     if (bits & 0x01) ticks += brr;
     if (bits & 0x02) ticks += brr << 1;
     if (bits & 0x04) ticks += brr << 2;
     if (bits & 0x08) ticks += brr << 3;
-
-    uint16_t end = TIM2->CNT;
-    if (timing_i < sizeof(timing) / sizeof(*timing)) timing[timing_i++] = (uint16_t) (end - start);
 
     // Get TIM2 channel from device IDX
     // = <device idx> - <last hardare timer idx> + 1 (timers are 1-indexed)
@@ -244,6 +232,7 @@ void _chutil_uartn_tim2_unschedule(chutil_uart_device device) {
  * @param device    The device to run the state machine on
  */
 void _chutil_uartn_tx_runner(chutil_uart_device device) {
+    uint16_t start = TIM2->CNT;
 
     // Get and extract data from available software data
     chutil_uartn_data* data = &(_chutil_uartn_data[_CHUTIL_UARTn_IDX2DAT(device)]);
@@ -311,6 +300,9 @@ void _chutil_uartn_tx_runner(chutil_uart_device device) {
             data->state.fsm = CHUTIL_UART_S_CONTINUE;
             break;
     }
+
+    uint16_t end = TIM2->CNT;
+    if (timing_i < sizeof(timing) / sizeof(*timing)) timing[timing_i++] = (uint16_t) (end - start);
 }
 
 /**
