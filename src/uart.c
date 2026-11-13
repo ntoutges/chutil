@@ -193,10 +193,22 @@ void _chutil_uartn_tim2_schedule(chutil_uart_device device, uint8_t bits, uint16
     // Compute ticks to wait
     // Clamp to a max of 16 bits to avoid overflow
     uint16_t max_bits = 65535 / brr; // Maximum allowable value for `bits` to avoid overflow when translating to ticks
-    uint16_t ticks = brr * ((bits > max_bits)
+    bits = ((bits > max_bits)
         ? max_bits  // Too many bits requested, cap at `max_bits`
         : bits      // Enough space in 16-bit register to fit all bit times
     );
+
+    uint16_t start = TIM2->CNT;
+
+    // Optimized multiply; Assume bits <= 15
+    uint16_t ticks = 0;
+    if (bits & 0x01) ticks += brr;
+    if (bits & 0x02) ticks += brr << 1;
+    if (bits & 0x04) ticks += brr << 2;
+    if (bits & 0x08) ticks += brr << 3;
+
+    uint16_t end = TIM2->CNT;
+    if (timing_i < sizeof(timing) / sizeof(*timing)) timing[timing_i++] = (uint16_t) (end - start);
 
     // Get TIM2 channel from device IDX
     // = <device idx> - <last hardare timer idx> + 1 (timers are 1-indexed)
@@ -232,7 +244,6 @@ void _chutil_uartn_tim2_unschedule(chutil_uart_device device) {
  * @param device    The device to run the state machine on
  */
 void _chutil_uartn_tx_runner(chutil_uart_device device) {
-    uint16_t start = TIM2->CNT;
 
     // Get and extract data from available software data
     chutil_uartn_data* data = &(_chutil_uartn_data[_CHUTIL_UARTn_IDX2DAT(device)]);
@@ -300,9 +311,6 @@ void _chutil_uartn_tx_runner(chutil_uart_device device) {
             data->state.fsm = CHUTIL_UART_S_CONTINUE;
             break;
     }
-
-    uint16_t end = TIM2->CNT;
-    if (timing_i < sizeof(timing) / sizeof(*timing)) timing[timing_i++] = (uint16_t) (end - start);
 }
 
 /**
