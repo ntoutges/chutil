@@ -25,14 +25,18 @@
 #define _CHUTIL_UART1_IDX (_CHUTIL_UART0_IDX + CHUTIL_UART0_EN)
 #define _CHUTIL_UART2_IDX (_CHUTIL_UART1_IDX + CHUTIL_UART1_EN)
 
+// Number of tx/rx buffers required
+#define _CHUTIL_UART_BUF_CT (_CHUTIL_UART2_IDX + CHUTIL_UART2_EN)
+
 // Convert device IDX to software data index
 // Valid for all software device indices
 // Software data index 0 follows order of traditional devices,
 // with 0 set immediately after last HW device
 #define _CHUTIL_UARTn_IDX2DAT(idx) (idx - _CHUTIL_UART0_CT)
 
-// Number of tx/rx buffers required
-#define _CHUTIL_UART_BUF_CT (_CHUTIL_UART2_IDX + CHUTIL_UART2_EN)
+// Channel getters for any given device
+#define _CHUTIL_UARTn_TIM2CH_TX(idx) (2*(idx - _CHUTIL_UART0_CT) + 1)   // Get timer channel for TX
+#define _CHUTIL_UARTn_TIM2CH_RX(idx) (_CHUTIL_UARTn_TIM2CH_TX(idx) + 1) // Get tiemr channel for RX
 
 /**
  * @brief Provide common API for both HW **AND** SW UART
@@ -84,10 +88,10 @@ typedef enum __attribute__((__packed__)) chutil_uart_tx_fsm {
     // These states run "DATA" ticks
 
     // Further states run infrastructure to support UART transmission
-    CHUTIL_UART_S_STOP = 8, // Send STOP bit on next FSM tick
-    CHUTIL_UART_S_START,    // Send START bit on next FSM tick
-    CHUTIL_UART_S_IDLE,     // FSM currently inactive
-    CHUTIL_UART_S_CONTINUE, // FSM currently inactive, waiting for STOP bit to complete
+    CHUTIL_UART_S_TX_STOP = 8, // Send STOP bit on next FSM tick
+    CHUTIL_UART_S_TX_START,    // Send START bit on next FSM tick
+    CHUTIL_UART_S_TX_IDLE,     // FSM currently inactive
+    CHUTIL_UART_S_TX_CONTINUE, // FSM currently inactive, waiting for STOP bit to complete
                             // Runs IDLE code on tick
 } chutil_uartn_tx_fsm;
 
@@ -98,14 +102,26 @@ typedef struct chutil_uartn_tx_state {
                                 // run circ_peek lookup on each data tick
 } chutil_uartn_tx_state;
 
+// State of FSM used for software RX
+typedef enum __attribute__((__packed__)) chutil_uart_rx_fsm {
+    CHUTIL_UART_S_RX_IDLE,      // FSM currently inactive
+    CHUTIL_UART_S_RX_ACTIVE     // FSM currently receiving data
+} chutil_uartn_rx_fsm;
+
+typedef struct chutil_uartn_rx_state {
+    chutil_uartn_rx_fsm fsm;    // The FSM state
+    uint8_t dat;                // The in-progress data being received
+    uint16_t start;             // Value of channel timer when reception started
+} chutil_uartn_rx_state;
+
 // Data associated with each software device
 typedef struct chutil_uartn_data {
     uint8_t rx_pin;                 // Configured RX pin
     uint8_t tx_pin;                 // Configured TX pin
     uint16_t brr;                   // Configured baud rate divisor
                                     // Wait this many ticks for 1 bit frame
-    chutil_uartn_tx_state state;    // Current TX FSM state
-    // @TODO: Store RX FSM state
+    chutil_uartn_tx_state tx_state; // Current TX FSM state
+    chutil_uartn_rx_state rx_state; // Current RX FSM state
 } chutil_uartn_data;
 
 /**
