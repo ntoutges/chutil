@@ -439,7 +439,7 @@ bool chutil_uart_init(chutil_uart_device device, uint32_t baud, uint8_t rx, uint
 
 #endif
 
-#if CHUTIL_UART1_EN
+#if _CHUTIL_UARTn_CT
 
     // SW-specific initialization
     if (device >= _CHUTIL_UART0_CT) { // Want to use SW device
