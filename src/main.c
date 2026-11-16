@@ -7,7 +7,12 @@
 #define DEBUG_TEST_3 0
 #define UART0_TEST 0
 #define UART1_TX_TEST 0
-#define UART1_RX_TEST 1
+#define UART1_RX_TEST 0
+#define UART1_ECHO_TEST 0
+#define UART1_ECHO2_TEST 1
+
+extern uint16_t timing[16];
+extern uint8_t timing_i;
 
 int main() {
     SystemInit();
@@ -249,6 +254,48 @@ int main() {
         if (chutil_uart_read(CHUTIL_UART1, &ch)) {
             // printf("RX: %02x\n", ch);
             printf("%c", ch);
+        }
+    }
+
+#endif
+
+#if UART1_ECHO_TEST
+
+    // Assumes some other device has TX->URX, RX->UTX
+    chutil_uart_init(CHUTIL_UART1, 115200, PC2, PC1);
+
+    while (1) {
+        uint8_t ch;
+        if (chutil_uart_read(CHUTIL_UART1, &ch)) {
+            printf("%02x, ", ch);
+
+            chutil_uart_write(CHUTIL_UART1, &ch, 1);
+        }
+    }
+
+#endif
+
+#if UART1_ECHO2_TEST
+
+    // Assumes the following config:
+    // TX -> URX1
+    // UTX1 -> URX2
+    // UTX -> RX
+    chutil_uart_init(CHUTIL_UART1, 115200, PC2, PC1);
+    chutil_uart_init(CHUTIL_UART2, 115200, PC4, PC3);
+
+    while (1) {
+        uint8_t ch;
+        if (chutil_uart_read(CHUTIL_UART1, &ch)) {
+            printf("(1)%02x, ", ch);
+
+            chutil_uart_write(CHUTIL_UART1, &ch, 1);
+        }
+
+        if (chutil_uart_read(CHUTIL_UART2, &ch)) {
+            printf("(2)%02x, ", ch);
+
+            chutil_uart_write(CHUTIL_UART2, &ch, 1);
         }
     }
 

@@ -14,7 +14,7 @@
 // Configure which devices are enabled
 #define CHUTIL_UART0_EN 0
 #define CHUTIL_UART1_EN 1
-#define CHUTIL_UART2_EN 0
+#define CHUTIL_UART2_EN 1
 
 // Count number of enabled hardware/software devices
 #define _CHUTIL_UART0_CT (CHUTIL_UART0_EN)
