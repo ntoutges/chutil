@@ -9,7 +9,6 @@
  * @date 2026-11-07
  * 
  * @copyright Copyright (c) 2026
- * 
  */
 
 #include <stdint.h>

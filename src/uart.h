@@ -70,6 +70,11 @@ typedef enum chutil_uart_device {
 #define CHUTIL_UART0_RX3 PC1
 #define CHUTIL_UART0_TX3 PC0
 
+// COMPILER OPTIMIZATION BARRIER
+// Avoids compiler optimizing away important values updated in interrupts
+// `do/while` idiom employed to prevent trailing semicolons causing confusing errors/warnings
+#define CHUTIL_COMPILER_BARRIER() asm volatile ("" ::: "memory")
+
 // Define circular buffer data structure pair
 typedef struct chutil_uart_buf {
     chutil_circ_buf tx; // Transmit circular buffer
@@ -116,12 +121,12 @@ typedef struct chutil_uartn_rx_state {
 
 // Data associated with each software device
 typedef struct chutil_uartn_data {
-    uint8_t rx_pin;                 // Configured RX pin
-    uint8_t tx_pin;                 // Configured TX pin
-    uint16_t brr;                   // Configured baud rate divisor
-                                    // Wait this many ticks for 1 bit frame
+    volatile uint8_t rx_pin;    // Configured RX pin
+    uint8_t tx_pin;             // Configured TX pin
+    volatile uint16_t brr;   // Configured baud rate divisor
+                    // Wait this many ticks for 1 bit frame
     chutil_uartn_tx_state tx_state; // Current TX FSM state
-    chutil_uartn_rx_state rx_state; // Current RX FSM state
+    volatile chutil_uartn_rx_state rx_state; // Current RX FSM state
 } chutil_uartn_data;
 
 /**

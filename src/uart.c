@@ -1,5 +1,7 @@
 #include "uart.h"
 
+#include <stdio.h>
+
 // Circular data buffers
 chutil_uart_buf _chutil_uart_buf[_CHUTIL_UART_BUF_CT]; // Define circular buffer data structures
 chutil_uart_data _chutil_uart_data[_CHUTIL_UART_BUF_CT]; // Define raw data buffers
@@ -304,19 +306,22 @@ void _chutil_uartn_rx_runner(chutil_uart_device device, bool fin) {
     chutil_uartn_rx_state state = data->rx_state;
 
     // Read current RX pin state
-    uint8_t rx_mask = funDigitalRead(data->rx_pin) ? 0xFF : 0x00;
+    bool rx_state = funDigitalRead(data->rx_pin);
 
     // New transmission just started; Decide what to do...
     if (state.fsm == CHUTIL_UART_S_RX_IDLE) {
-        if (rx_mask) return; // No transmission, not start bit; Ignore!
+        if (rx_state) return; // No transmission, not start bit; Ignore!
 
         // Start bit detected!
-        data->rx_state.start = end;                   // Record start time
-        data->rx_state.fsm = CHUTIL_UART_S_RX_ACTIVE; // Indicate we are running
+        data->rx_state.start = end - data->brr / 2;     // Record start time
+                                                        // Subtract half a bit time to account for
+                                                        // potential clock jitter
+        data->rx_state.fsm = CHUTIL_UART_S_RX_ACTIVE;   // Indicate we are running
+        data->rx_state.dat = 0x00;                      // Initialize data to all 0s
 
         // Schedule watchdog interrupt
         // Runs when stop bit is expected to **ENSURE** FSM ends on-time
-        _chutil_uartn_tim2_schedule(_CHUTIL_UARTn_TIM2CH_RX(device), 9, data->brr >> 1, true);
+        _chutil_uartn_tim2_schedule(_CHUTIL_UARTn_TIM2CH_RX(device), 9, data->brr, true);
         return;
     }
 
@@ -326,10 +331,10 @@ void _chutil_uartn_rx_runner(chutil_uart_device device, bool fin) {
     uint16_t delta = end - state.start; // Number of ticks since FSM started
     uint8_t periods = 0;          // Store result of quick division
     uint16_t brr = data->brr; // Cache baud rate divisor
-    if (end >= brr << 3) { periods += 3; delta -= brr << 3; }
-    if (end >= brr << 2) { periods += 2; delta -= brr << 2; }
-    if (end >= brr << 1) { periods += 1; delta -= brr << 1; }
-    if (end >= brr << 0) { periods += 0; delta -= brr << 0; }
+    if (delta >= brr << 3) { periods += 8; delta -= brr << 3; }
+    if (delta >= brr << 2) { periods += 4; delta -= brr << 2; }
+    if (delta >= brr << 1) { periods += 2; delta -= brr << 1; }
+    if (delta >= brr << 0) { periods += 1; delta -= brr << 0; }
 
     // Data gathering complete; At (or after) stop bit!
     // Store received data
@@ -338,7 +343,9 @@ void _chutil_uartn_rx_runner(chutil_uart_device device, bool fin) {
 
         // Push data to rx buffer
         chutil_circ_buf* buf = &(_chutil_uart_buf[device].rx);  // Get buffer
+        
         chutil_circ_push(buf, state.dat);                       // Push to buffer
+        CHUTIL_COMPILER_BARRIER();                              // Flush buffer to real memory
 
         // Stop watchdog interrupt from firing
         _chutil_uartn_tim2_unschedule(_CHUTIL_UARTn_TIM2CH_RX(device));
@@ -346,11 +353,11 @@ void _chutil_uartn_rx_runner(chutil_uart_device device, bool fin) {
     }
 
     // Shift mask to act on remaining bits
-    rx_mask <<= (periods - 1); // Subtract 1 to exclude stop bit from computation
+    uint8_t rx_mask = 0xFF << (periods - 1); // Subtract 1 to exclude stop bit from computation
 
     // Apply change to current dat based on `shift`
-    if (rx_mask) data->rx_state.dat |= rx_mask; // Or in ones
-    else data->rx_state.dat |= ~rx_mask;        // And out zeroes
+    if (rx_state) data->rx_state.dat |= rx_mask; // Or in ones
+    else data->rx_state.dat &= ~rx_mask;        // And out zeroes
 }
 
 /**
@@ -411,14 +418,14 @@ bool _chutil_uartn_init(chutil_uart_device device, uint32_t brr, uint8_t rx, uin
 void EXTI7_0_IRQHandler() __attribute__((interrupt));
 void EXTI7_0_IRQHandler() {
     uint16_t intfr = EXTI->INTFR; // Make copy of INTFR
-    
+
 #if CHUTIL_UART1_EN
 
     // Check if interrupt triggered by UART1 RX
     uint8_t uart1_mask = 0x01 << (_chutil_uartn_data[_CHUTIL_UARTn_IDX2DAT(_CHUTIL_UART1_IDX)].rx_pin & 0x0F);
     if (intfr & uart1_mask) {
         _chutil_uartn_rx_runner(_CHUTIL_UART1_IDX, false);
-        EXTI->INTFR &= ~(uart1_mask); // Clear interrupt bit
+        EXTI->INTFR |= uart1_mask; // Clear interrupt bit
     }
 
 #endif
@@ -429,7 +436,7 @@ void EXTI7_0_IRQHandler() {
     uint8_t uart2_mask = 0x01 << (_chutil_uartn_data[_CHUTIL_UARTn_IDX2DAT(_CHUTIL_UART1_IDX)].rx_pin & 0x0F);
     if (intfr & uart2_mask) {
         _chutil_uartn_rx_runner(_CHUTIL_UART2_IDX, false);
-        EXTI->INTFR &= ~(uart2_mask); // Clear interrupt bit
+        EXTI->INTFR |= uart2_mask; // Clear interrupt bit
     }
 
 #endif
@@ -647,6 +654,12 @@ bool chutil_uart_read(chutil_uart_device device, uint8_t* ch) {
 
         // NVIC_EnableIRQ(DMA1_Channel5_IRQn); // CRITICAL SECTION
     }
+
+#endif
+
+#if _CHUTIL_UARTn_CT
+
+    CHUTIL_COMPILER_BARRIER(); // Buffer potentially modified by interrupt. Must refresh
 
 #endif
 

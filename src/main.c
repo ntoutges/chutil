@@ -6,7 +6,8 @@
 #define DEBUG_TEST_2 0
 #define DEBUG_TEST_3 0
 #define UART0_TEST 0
-#define UART1_TEST 1
+#define UART1_TX_TEST 0
+#define UART1_RX_TEST 1
 
 int main() {
     SystemInit();
@@ -222,20 +223,10 @@ int main() {
 
 #endif
 
-#if UART1_TEST
+#if UART1_TX_TEST
 
     // Assumes TX connected to RX
     chutil_uart_init(CHUTIL_UART1, 115200, PC2, PC1);
-
-    // uint8_t uart1_write[] = "ABCD";
-    // uint8_t uart1_len = strlen((char*) uart1_write);
-
-    // chutil_uart_write(CHUTIL_UART1, uart1_write, uart1_len);
-
-    // uint32_t start = millis();
-    // while (millis() < start + 100);
-
-    // printf("Sending data...!\n");
     
     for (uint16_t i = 0; i < 256; i++) {
         uint8_t write = i;
@@ -245,6 +236,20 @@ int main() {
 
         uint32_t start = millis();
         while (millis() < start + 200);
+    }
+
+#endif
+
+#if UART1_RX_TEST
+
+    chutil_uart_init(CHUTIL_UART1, 9600, PC2, PC1);
+
+    while (1) {
+        uint8_t ch;
+        if (chutil_uart_read(CHUTIL_UART1, &ch)) {
+            // printf("RX: %02x\n", ch);
+            printf("%c", ch);
+        }
     }
 
 #endif
