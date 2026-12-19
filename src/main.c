@@ -2,7 +2,7 @@
 #define CHUTIL_UART1_EN 1
 #define CHUTIL_UART2_EN 1
 
-#include "../chutil.h"
+#include "chutil.h"
 #include <stdio.h>
 
 #define MILLIS_TEST 0
