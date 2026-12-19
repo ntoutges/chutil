@@ -3,8 +3,8 @@
 
 // Useful ch32v003 utilities
 
-#include "./src/debug.h"
-#include "./src/millis.h"
-#include "./src/uart.h"
+#include "./debug.h"
+#include "./millis.h"
+#include "./uart.h"
 
 #endif
