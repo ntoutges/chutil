@@ -1,3 +1,7 @@
+#define CHUTIL_UART0_EN 1
+#define CHUTIL_UART1_EN 1
+#define CHUTIL_UART2_EN 1
+
 #include "../chutil.h"
 #include <stdio.h>
 

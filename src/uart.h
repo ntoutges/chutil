@@ -9,12 +9,22 @@
 #include "pinconfig.h"
 
 // Size of send/receive buffers (bytes)
+#ifndef CHUTIL_UART_BUF
 #define CHUTIL_UART_BUF 16
+#endif
 
 // Configure which devices are enabled
-#define CHUTIL_UART0_EN 0
-#define CHUTIL_UART1_EN 1
-#define CHUTIL_UART2_EN 1
+#ifndef CHUTIL_UART0_EN // Default UART0 to enabled
+#define CHUTIL_UART0_EN 1
+#endif
+
+#ifndef CHUTIL_UART1_EN // Default UART1 to disabled
+#define CHUTIL_UART1_EN 0
+#endif
+
+#ifndef CHUTIL_UART2_EN // Default UART2 to disabled
+#define CHUTIL_UART2_EN 0
+#endif
 
 // Count number of enabled hardware/software devices
 #define _CHUTIL_UART0_CT (CHUTIL_UART0_EN)
