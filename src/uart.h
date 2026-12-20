@@ -30,6 +30,9 @@
 #define _CHUTIL_UART0_CT (CHUTIL_UART0_EN)
 #define _CHUTIL_UARTn_CT (CHUTIL_UART1_EN + CHUTIL_UART2_EN)
 
+// Only attempt to compile iff required
+#if (_CHUTIL_UART0_CT + _CHUTIL_UARTn_CT > 0)
+
 // Define indices of tx/rx buffers of each device
 #define _CHUTIL_UART0_IDX (0)
 #define _CHUTIL_UART1_IDX (_CHUTIL_UART0_IDX + CHUTIL_UART0_EN)
@@ -188,5 +191,7 @@ bool chutil_uart_read(chutil_uart_device device, uint8_t* ch);
  * @return false    The device still has data to transmit
  */
 bool chutil_uart_flushed(chutil_uart_device device);
+
+#endif
 
 #endif

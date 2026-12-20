@@ -1,7 +1,3 @@
-#define CHUTIL_UART0_EN 1
-#define CHUTIL_UART1_EN 1
-#define CHUTIL_UART2_EN 1
-
 #include "chutil.h"
 #include <stdio.h>
 
@@ -13,13 +9,16 @@
 #define UART1_TX_TEST 0
 #define UART1_RX_TEST 0
 #define UART1_ECHO_TEST 0
-#define UART1_ECHO2_TEST 1
+#define UART1_ECHO2_TEST 0
+#define PERFORMANCE_TEST 1
 
 extern uint16_t timing[16];
 extern uint8_t timing_i;
 
 int main() {
     SystemInit();
+    chutil_hpre_init();
+    
     funGpioInitAll();
 
     millis_init();
@@ -300,6 +299,57 @@ int main() {
             printf("(2)%02x, ", ch);
 
             chutil_uart_write(CHUTIL_UART2, &ch, 1);
+        }
+    }
+
+#endif
+
+#if PERFORMANCE_TEST
+    const int performance_loops = 1000;
+    int itts = 0;
+
+    volatile unsigned long start = millis();
+    volatile unsigned long last = 1000;
+
+    while (1) {
+        volatile int sum = 0;
+
+        for (int i = 0; i < performance_loops; i++) {
+            sum++; // Don't optimize me away!
+        }
+
+        itts++;
+
+        // Print at 1 Hz
+        volatile unsigned long now = millis();
+        if (now >= last) {
+            last = now + 1000;
+
+            float rate = performance_loops * (((float) (itts)) / (now - start)) * 1000.0; // # loops/s in Hz
+
+            // Move to human readable format
+            char prefix = ' ';
+            if (rate > 1000000) {
+                prefix = 'M';
+                rate /= 1000000;
+            }
+            else if (rate > 1000) {
+                prefix = 'k';
+                rate /= 1000;
+            }
+            else if (rate < 0.001) {
+                prefix = 'm';
+                rate /= 1000;
+            }
+            else if (rate < 0.000001) {
+                prefix = 'u';
+                rate /= 1000000;
+            }
+
+            int rate_int = rate;
+            int rate_frac = ((rate - rate_int) * 1000.0);
+
+            printf("[%ld] %d.%03d %cHz\n", millis(), rate_int, rate_frac, prefix);
         }
     }
 

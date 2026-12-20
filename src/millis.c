@@ -7,7 +7,7 @@ void millis_init() {
     // Reset control register while initializing
     SysTick->CTLR = 0x0000;
 
-    SysTick->CMP = DELAY_MS_TIME - 1;   // Trigger with period of 1 ms
+    SysTick->CMP = CHUTIL_DELAY_MS_TIME - 1;    // Trigger with period of 1 ms
     SysTick->CNT = 0x00000000;          // Reset counter
 
     SysTick->CTLR = SYSTICK_CTLR_STE |  // Enable counter

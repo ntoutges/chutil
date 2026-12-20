@@ -3,6 +3,14 @@
 
 #include <ch32fun.h>
 #include <stdint.h>
+#include "hpre.h"
+
+// Apply HPRE prescalar
+#ifdef CHUTIL_HPRE
+#define CHUTIL_DELAY_MS_TIME (DELAY_MS_TIME / CHUTIL_HPRE)
+#else
+#define CHUTIL_DELAY_MS_TIME DELAY_MS_TIME
+#endif
 
 /**
  * @author Nicholas T.

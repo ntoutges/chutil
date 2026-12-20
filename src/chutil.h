@@ -6,5 +6,6 @@
 #include "./debug.h"
 #include "./millis.h"
 #include "./uart.h"
+#include "./hpre.h"
 
 #endif

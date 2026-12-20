@@ -1,6 +1,7 @@
 #include "uart.h"
 
-#include <stdio.h>
+// Don't even bother attmepting to compile if UART unused
+#if _CHUTIL_UART0_CT + _CHUTIL_UARTn_CT > 0
 
 // Circular data buffers
 chutil_uart_buf _chutil_uart_buf[_CHUTIL_UART_BUF_CT]; // Define circular buffer data structures
@@ -672,3 +673,5 @@ bool chutil_uart_flushed(chutil_uart_device device) {
     chutil_circ_buf* buf = &(_chutil_uart_buf[device].tx); // Get the required transmit buffer
     return chutil_circ_empty(buf);
 }
+
+#endif
