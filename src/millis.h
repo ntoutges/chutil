@@ -27,4 +27,10 @@ void millis_init();
  */
 uint32_t millis();
 
+/**
+ * @brief Increment millis by some number of milliseconds
+ * Used to account for lost time due to standby mode
+ */
+void millis_advance(uint32_t advance);
+
 #endif

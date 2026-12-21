@@ -21,6 +21,10 @@ inline uint32_t millis() {
     return _millis;
 }
 
+void millis_advance(uint32_t advance) {
+    _millis += advance;
+}
+
 /**
  * @brief SysTick ISR
  * Runs at a rate of 1 kHz, as configured by `millis_init`
